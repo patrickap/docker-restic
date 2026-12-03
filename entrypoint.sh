@@ -2,6 +2,21 @@
 
 set -euo pipefail
 
+log() {
+  time="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  level="$1"
+  msg="$2"
+  shift 2
+
+  printf 'time=%s level=%s msg="%s"' "$time" "$level" "$msg"
+
+  for field in "$@"; do
+    printf ' %s' "$field"
+  done
+
+  printf '\n'
+}
+
 log info "Starting container"
 
 default_uid="$(id restic -u)"
@@ -28,17 +43,22 @@ fi
 if capsh --has-b=cap_dac_read_search > /dev/null 2>&1; then
   log info "Applying capability to Restic" "capability=cap_dac_read_search"
   setcap 'cap_dac_read_search=+ep' /usr/bin/restic
-  setcap 'cap_dac_read_search=+ep' /usr/bin/just
 fi
 
-for profile in $(docker-restic profile list); do
+docker-restic profile ls | while IFS= read -r profile; do
   log info "Checking Restic status" "profile=${profile}"
 
-  if docker-restic exec --profile "${profile}" cat config > /dev/null 2>&1; then
+  if docker-restic exec -p "${profile}" cat config > /dev/null; then
     log info "Restic repository accessible" "profile=${profile}"
   else
-    log warn "Restic repository not accessible" "profile=${profile}"
-    docker-restic exec --profile "${profile}" init
+    status=$?
+    if [ "${status}" -eq 10 ]; then
+      log warn "Restic repository does not exist" "profile=${profile}"
+      docker-restic exec -p "${profile}" init
+    else
+      log error "Restic repository not accessible" "profile=${profile}" "error=${status}"
+      exit "${status}"
+    fi
   fi
 done
 

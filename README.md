@@ -13,6 +13,8 @@ Docker-Restic is a lightweight wrapper around Restic, specifically designed for 
 ## Getting Started
 
 To get started with Docker-Restic, deploy the container using Docker or Docker Compose.
+Replace `app-data` with an existing volume and create a `restic-password` file
+readable by the container's `restic` user.
 
 ### Docker
 
@@ -20,30 +22,11 @@ To get started with Docker-Restic, deploy the container using Docker or Docker C
 docker run -d \
   --name docker-restic \
   --restart always \
-  # Optional: Add capabilities to read directories owned by other users
-  # --cap-add DAC_READ_SEARCH \
-
-  # Optional: Mount custom configuration files
-  # -v ./profiles.toml:/etc/docker-restic/profiles.toml:ro \
-  # -v ./jobs.cron:/etc/docker-restic/jobs.cron:ro \
-
-  # Persist Restic data in a named volume
   -v data:/var/lib/docker-restic \
-
-  # Optional: Bind mount Restic data to the host
-  # -v ./data:/var/lib/docker-restic \
-
-  # Example: Include a container volume in the backup
-  # -v app-data:/app/data:ro \
-
-  # Mount the password file for the default profile
-  -v ./restic-password:/run/secrets/default/restic-password:ro \
-
-  # Synchronize the container's local time with the host
+  -v app-data:/backup/app-data:ro \
+  -v "$(pwd)/restic-password:/run/secrets/default/restic-password:ro" \
   -v /etc/localtime:/etc/localtime:ro \
-
-  # Optional: Mount the Docker socket for container management (start|stop|exec)
-  # -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
   patrickap/docker-restic:latest
 ```
 
@@ -67,11 +50,8 @@ services:
       # Persist Restic data in a named volume
       - data:/var/lib/docker-restic
 
-      # Optional: Bind mount Restic data to the host
-      # - ./data:/var/lib/docker-restic
-
-      # Example: Include a container volume in the backup
-      # - app-data:/app/data:ro
+      # Files to back up
+      - app-data:/backup/app-data:ro
 
       # Mount the password file for the default profile
       - ./restic-password:/run/secrets/default/restic-password:ro
@@ -79,8 +59,13 @@ services:
       # Synchronize the container's local time with the host
       - /etc/localtime:/etc/localtime:ro
 
-      # Optional: Mount the Docker socket for container management (start|stop|exec)
-      # - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Mount the Docker socket for container management
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  data:
+  app-data:
+    external: true
 ```
 
 ### Notes
@@ -88,14 +73,17 @@ services:
 - Bind mount Docker-Restic volumes to a dedicated location to ensure data persists across container recreations.
 - The `DAC_READ_SEARCH` capability may be required when backing up volumes owned by different users or with restricted permissions. It allows Docker-Restic to read directories that would otherwise be inaccessible.
 - For security and safety reasons, external volumes included in backups should be mounted as read-only using `:ro`.
-- To enable container management during backups, mount the Docker socket. This allows Docker-Restic to stop and start containers and execute custom backup commands.
+- The default scheduled job uses container management and requires a Docker socket accessible to the `restic` user. If container management is not needed, provide a custom `jobs.cron`.
+- For a Docker API proxy, set `DOCKER_HOST` to the proxy address and omit the socket mount from Docker-Restic. The proxy container may need `group_add` (or `--group-add`) with the socket's group ID. Restrict access to the proxy and its permitted API operations.
+- For a direct Unix socket, set `GID` to the socket's group ID if that group grants access. Adding a supplementary group with `--group-add` or Compose `group_add` is not sufficient: the container's privilege drop resets supplementary groups.
+- Changing `UID` or `GID` triggers recursive ownership changes in the data, configuration, and cache directories. Read-only paths could fail; ensure they are already readable.
 
 ## Configuration
 
 Docker-Restic provides default configurations to simplify the initial setup. On startup, the container:
 
 1. Checks and corrects potential permission issues.
-2. Initializes a Restic repository for each configured profile if it does not already exist.
+2. Initializes a Restic repository for each configured profile if it does not already exist. Other repository access errors stop container startup.
 3. Starts the cron process to execute scheduled jobs.
 
 The following configuration files are provided with default configurations:
@@ -123,7 +111,7 @@ The following environment variables can be set:
 
 A profile defines how Restic is invoked for a specific repository. All profiles are configured in `profiles.toml`. All Restic-specific flags are supported. A `default` profile is preconfigured out of the box.
 
-To pass specific environment variables to a Restic profile, use the `[default._meta]` section. Currently only `env-file` is supported. The specified environment file is loaded every time `docker-restic exec` is run with the provided profile.
+To pass specific environment variables to a Restic profile, use the `[default._meta]` section. Currently only `env-file` is supported. The setting is optional; when specified, it must point to an existing file, which is loaded every time `docker-restic exec` is run with the provided profile.
 
 In general, entries that are not intended to be processed by Restic and are reserved for internal use must start with `_`.
 
@@ -147,20 +135,21 @@ The following rules apply to profile configuration:
 - A top-level table (e.g. `[default]`) defines a profile. Its scalar values are passed as flags to every Restic command.
 - Keys starting with `_` (e.g. `[default._meta]`) are ignored when processing command-line flags and arguments.
 - Every other nested table (e.g. `[default.forget]`) defines additional flags that are appended to the corresponding Restic command.
-- Arguments are matched sequentially against the configured paths.
-- Custom flags and commands inserted between arguments are preserved and do not affect path matching.
-- All values are converted to strings. A value of `false` is omitted, while `true` is retained as a boolean flag.
+- Arguments are matched consecutively against the configured paths. After the first unmatched argument, the remaining arguments are passed through without further matching.
+- Values are converted to strings. Boolean `true` becomes `--flag` and `false` becomes `--flag false`.
 - Environment variables referenced in the configuration file are automatically substituted.
-- Any number of profiles can be configured. Each profile requires its own configuration.
+- Any number of profiles can be configured. Each profile requires its own configuration. Names should not contain spaces or newlines.
 
 ### Scheduling
 
-Backup jobs are defined in `jobs.cron` and executed automatically according to their cron schedules. By default, every configured profile is backed up daily at `00:00`.
+Backup jobs are defined in `jobs.cron` and executed automatically according to their cron schedules. By default, `/backup` is backed up to the `default` profile daily at `00:00`. Mount the intended data at `/backup`. The job runs `forget` only if the backup succeeds and `check` only if `forget` succeeds. The job exits with the exit code of the first failed command.
+
+Mount a custom `jobs.cron` to schedule other profiles. Use multiple `-p` options to run a command for multiple profiles.
 
 Example:
 
 ```cron
-0 0 * * * for profile in $(docker-restic profile list); do docker-restic exec --profile "${profile}" --container-stop backup ...; done
+0 0 * * * docker-restic exec -p default -s backup /backup && docker-restic exec -p default forget && docker-restic exec -p default check
 ```
 
 ### Container Labels
@@ -199,19 +188,24 @@ All Restic-related commands should be executed through the `docker-restic` CLI.
 To list the available commands:
 
 ```bash
-docker-restic --list
+docker-restic --help
 ```
 
 ### Commands
 
 | Command | Description |
 | --- | --- |
-| `docker-restic exec --profile <profile> <restic_args>` | Executes Restic using the configuration of the specified profile. |
-| `docker-restic profile list` | Lists all configured profiles. |
-| `docker-restic profile expand <profile> <restic_args>` | Prints the resolved Restic arguments for the specified profile. |
-| `docker-restic profile get <profile> <path>` | Prints a single configuration value from the specified profile. |
-| `docker-restic container start` / `stop` | Starts or stops all containers labeled `docker-restic.container.stop=true`. |
-| `docker-restic container exec` | Executes the command defined by the `docker-restic.container.exec` label inside labeled containers. |
+| `docker-restic exec --profile <profile> <restic_args>` | Executes Restic using the configuration of specified profiles. |
+| `docker-restic container exec [--label <label>]` | Executes commands from a label in matching running containers. |
+| `docker-restic container stop [--label <label>]` | Stops matching running containers. |
+| `docker-restic container start [--label <label>]` | Starts matching exited containers. |
+| `docker-restic profile ls` | Lists all configured profiles, one per line. |
+| `docker-restic profile get <path>` | Prints a configuration value at a dot-separated path, such as `default.repo` or `default.paths.0`. Strings are printed raw; other values are converted to JSON. Missing values print `null`. |
+
+Use `--container-stop` or `--container-exec` with `docker-restic exec` to manage labeled containers.
+After a stop is attempted, `--container-stop` starts all matching exited containers, including containers that were already stopped.
+If the restart fails, the failure is logged. It is raised only when nothing else failed, so an earlier error (or an interrupt such as Ctrl+C) is never masked.
+Restic command failures are reported per profile; other profiles still run. With a single profile the command exits with Restic's exit code, with multiple profiles it exits with `1` if any of them failed.
 
 ## Manual Backups and Dumps
 

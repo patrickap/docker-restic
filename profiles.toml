@@ -17,6 +17,3 @@ prune = true
 
 [default.check]
 read-data = true
-
-[default.dump]
-archive = "tar"
