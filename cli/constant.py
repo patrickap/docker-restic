@@ -1,4 +1,7 @@
-CONFIG_FILE_DEFAULT = "${DOCKER_RESTIC_CONFIG_DIR}/profiles.toml"
+import os
 
-STOP_LABEL_DEFAULT = "docker-restic.container.stop=true"
-EXEC_LABEL_DEFAULT = "docker-restic.container.exec"
+CONFIG_DIR = os.environ["DOCKER_RESTIC_CONFIG_DIR"]
+CONFIG_FILE = f"{CONFIG_DIR}/profiles.toml"
+
+CONTAINER_STOP_LABEL = os.environ["DOCKER_RESTIC_CONTAINER_STOP_LABEL"]
+CONTAINER_EXEC_LABEL = os.environ["DOCKER_RESTIC_CONTAINER_EXEC_LABEL"]

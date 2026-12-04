@@ -2,11 +2,11 @@ import tomllib
 
 from typing import Mapping
 
-from cli.constant import CONFIG_FILE_DEFAULT
+from cli.constant import CONFIG_FILE
 from cli.util.common import as_list, dig, expand_vars
 
 
-def load(file: str = CONFIG_FILE_DEFAULT, env: Mapping[str, str] | None = None) -> dict:
+def load(file: str = CONFIG_FILE, env: Mapping[str, str] | None = None) -> dict:
     """
     Loads the configuration from the specified file and expands any environment variables.
     """

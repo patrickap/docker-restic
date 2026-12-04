@@ -1,8 +1,8 @@
 import os
-import re
 
 from contextlib import contextmanager
 from functools import reduce
+from string import Template
 from typing import Callable, Mapping
 
 from cli.logger import log
@@ -42,16 +42,11 @@ def expand_vars(value: object, env: Mapping[str, str] | None = None) -> str:
     Expands environment variables in the given value using the provided environment mapping.
     If no environment mapping is provided, os.environ is used.
 
-    Supports both $VAR and ${VAR} syntax.
+    Supports both $VAR and ${VAR} syntax. Unknown variables are left untouched
+    and $$ is an escape for a literal $.
     """
 
-    env = os.environ if env is None else env
-
-    return re.sub(
-        r"\$(\w+|\{[^}]*\})",
-        lambda match: env.get(match[1].strip("{}"), match[0]),
-        str(value),
-    )
+    return Template(str(value)).safe_substitute(os.environ if env is None else env)
 
 
 @contextmanager

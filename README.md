@@ -105,6 +105,8 @@ The following environment variables can be set:
 | `GID` | `1234` | Group ID of the `restic` user. |
 | `DOCKER_RESTIC_DATA_DIR` | `/var/lib/docker-restic` | Directory for application state and data. |
 | `DOCKER_RESTIC_CONFIG_DIR` | `/etc/docker-restic` | Directory containing configuration files, such as `profiles.toml` and `jobs.cron`. |
+| `DOCKER_RESTIC_CONTAINER_STOP_LABEL` | `docker-restic.container.stop=true` | Default label (with value) selecting containers to stop and start. |
+| `DOCKER_RESTIC_CONTAINER_EXEC_LABEL` | `docker-restic.container.exec` | Default label whose value is executed in matching containers. |
 | `RESTIC_CACHE_DIR` | `/var/cache/restic` | Directory used by Restic to store its cache. |
 
 ### Profiles

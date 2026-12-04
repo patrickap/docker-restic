@@ -7,6 +7,8 @@ ENV UID="${UID}" \
     GID="${GID}" \
     DOCKER_RESTIC_DATA_DIR="/var/lib/docker-restic" \
     DOCKER_RESTIC_CONFIG_DIR="/etc/docker-restic" \
+    DOCKER_RESTIC_CONTAINER_STOP_LABEL="docker-restic.container.stop=true" \
+    DOCKER_RESTIC_CONTAINER_EXEC_LABEL="docker-restic.container.exec" \
     RESTIC_CACHE_DIR="/var/cache/restic"
 
 COPY profiles.toml "${DOCKER_RESTIC_CONFIG_DIR}/profiles.toml"
