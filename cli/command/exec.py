@@ -52,10 +52,8 @@ def _validate_profile(config_data: dict, profile: str) -> None:
 
 
 def _validate_env(env_file: object) -> None:
-    if env_file is not None and (
-        not isinstance(env_file, str) or not Path(env_file).is_file()
-    ):
-        raise ValueError(f"Invalid environment file: {env_file}")
+    if env_file and not Path(str(env_file)).is_file():
+        log.warning("environment file invalid or not found", env=env_file)
 
 
 def _run_profile(config_data: dict, profile: str, args: list[str]) -> int:
