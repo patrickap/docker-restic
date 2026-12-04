@@ -1,5 +1,5 @@
-import json
 import subprocess
+import json
 
 from typing import Any, IO, Mapping
 

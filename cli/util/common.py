@@ -1,10 +1,9 @@
 import os
 import re
 
-from collections.abc import Mapping
 from contextlib import contextmanager
 from functools import reduce
-from typing import Callable
+from typing import Callable, Mapping
 
 from cli.logger import log
 

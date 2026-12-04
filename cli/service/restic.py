@@ -1,7 +1,6 @@
 import subprocess
 
-from collections.abc import Mapping
-from typing import Any, IO
+from typing import Any, IO, Mapping
 
 
 def restic(

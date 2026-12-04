@@ -1,6 +1,6 @@
 import tomllib
 
-from collections.abc import Mapping
+from typing import Mapping
 
 from cli.constant import CONFIG_FILE_DEFAULT
 from cli.util.common import as_list, dig, expand_vars
