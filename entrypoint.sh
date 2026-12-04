@@ -17,23 +17,23 @@ log() {
   printf '\n'
 }
 
-log info "Starting container"
+log info "starting container"
 
 default_uid="$(id restic -u)"
 default_gid="$(id restic -g)"
 
 if [ ! "${UID}" = "${default_uid}" ] && [ -n "${UID}" ]; then
-  log info "Changing UID" "from=${default_uid}" "to=${UID}"
+  log info "changing uid" "from=${default_uid}" "to=${UID}"
   usermod -o -u "${UID}" restic
 fi
 
 if [ ! "${GID}" = "${default_gid}" ] && [ -n "${GID}" ]; then
-  log info "Changing GID" "from=${default_gid}" "to=${GID}"
+  log info "changing gid" "from=${default_gid}" "to=${GID}"
   groupmod -o -g "${GID}" restic
 fi
 
 if [ ! "${UID}" = "${default_uid}" ] || [ ! "${GID}" = "${default_gid}" ]; then
-  log info "Changing ownership of directories" "from=${default_uid}:${default_gid}" "to=${UID}:${GID}"
+  log info "changing ownership of directories" "from=${default_uid}:${default_gid}" "to=${UID}:${GID}"
   chown -R restic:restic \
     "${DOCKER_RESTIC_DATA_DIR}" \
     "${DOCKER_RESTIC_CONFIG_DIR}" \
@@ -41,26 +41,26 @@ if [ ! "${UID}" = "${default_uid}" ] || [ ! "${GID}" = "${default_gid}" ]; then
 fi
 
 if capsh --has-b=cap_dac_read_search > /dev/null 2>&1; then
-  log info "Applying capability to Restic" "capability=cap_dac_read_search"
+  log info "applying capability to restic" "capability=cap_dac_read_search"
   setcap 'cap_dac_read_search=+ep' /usr/bin/restic
 fi
 
 docker-restic profile ls | while IFS= read -r profile; do
-  log info "Checking Restic status" "profile=${profile}"
+  log info "checking restic status" "profile=${profile}"
 
   if docker-restic exec -p "${profile}" cat config > /dev/null; then
-    log info "Restic repository accessible" "profile=${profile}"
+    log info "restic repository accessible" "profile=${profile}"
   else
     status=$?
     if [ "${status}" -eq 10 ]; then
-      log warn "Restic repository does not exist" "profile=${profile}"
+      log warn "restic repository does not exist" "profile=${profile}"
       docker-restic exec -p "${profile}" init
     else
-      log error "Restic repository not accessible" "profile=${profile}" "error=${status}"
+      log error "restic repository not accessible" "profile=${profile}" "error=${status}"
       exit "${status}"
     fi
   fi
 done
 
-log info "Running container" $(id restic)
+log info "running container" $(id restic)
 exec su-exec restic "$@"
